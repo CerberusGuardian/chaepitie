@@ -11,10 +11,27 @@
   const date = (iso, o) => new Date(iso).toLocaleDateString('ru-RU', o || { day: 'numeric', month: 'long', year: 'numeric' });
 
   /* ---------- статичное содержимое из content.js ---------- */
-  $('#trk').innerHTML = [0, 1].map(() => '<div class="grp">' + S.ticker.map(t => `<span>${esc(t)}</span><i class="sp"></i>`).join('') + '</div>').join('');
-  $('#evList').innerHTML = S.events.map((e, i) => `<div class="card ev e${i % 3 + 1}"><div class="dt">${esc(e.date)}</div><h3>${esc(e.title)}</h3><p class="mut">${esc(e.text)}</p></div>`).join('');
+    $('#evList').innerHTML = S.events.map((e, i) => `<div class="card ev e${i % 3 + 1}"><div class="dt">${esc(e.date)}</div><h3>${esc(e.title)}</h3><p class="mut">${esc(e.text)}</p></div>`).join('');
   $('#streams').innerHTML = S.streams.map(s => `<a class="sr" href="${esc(s.url)}" target="_blank" rel="noopener"><span class="pl"></span>${esc(s.name)}<small>смотреть</small></a>`).join('');
   $('#partnersList').innerHTML = S.partners.map(p => `<div class="card pt"><img class="pimg" src="${esc(p.image)}" alt=""><div style="flex:1"><h3>${esc(p.name)}</h3><p class="mut">${esc(p.text)}</p></div><a class="btn btn2" href="${esc(p.url)}" target="_blank" rel="noopener">Заглянуть</a></div>`).join('');
+
+  /* ---------- бегущая лента: повторяем набор, пока не перекроет экран, и сдвигаем ровно на одну ширину ---------- */
+  (function ticker() {
+    const trk = $('#trk');
+    if (!S.ticker || !S.ticker.length) return;
+    const unit = '<div class="grp">' + S.ticker.map(t => `<span>${esc(t)}</span><i class="sp"></i>`).join('') + '</div>';
+    const build = () => {
+      trk.innerHTML = unit;
+      const w = trk.firstElementChild.getBoundingClientRect().width;
+      if (!w) return;
+      trk.innerHTML = unit.repeat(Math.ceil(innerWidth / w) + 2);
+      trk.style.setProperty('--gw', w + 'px');
+      trk.style.animationDuration = Math.max(10, w / 70) + 's';
+    };
+    build();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(build);
+    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(build, 200); });
+  })();
 
   /* ---------- живой фон: листья, светлячки, искры ---------- */
   (function fx() {
@@ -84,16 +101,36 @@
     $('#mVoice').textContent = mins >= 120 ? Math.round(mins / 60) + ' ч' : mins ? mins + ' мин' : (p.voiceJoins ? p.voiceJoins + ' вх.' : '0');
     const ch = (n.voice && n.voice.channels) || [];
     $('#voice').innerHTML = ch.length ? ch.map(c => `<div class="sr"><span class="pl"></span>${esc(c.name)}<small>${fmt(c.count)}</small></div>`).join('') : '<p class="mut">Сейчас в голосовых тихо</p>';
-    const days = (act.daily || []).slice(-30), max = Math.max(1, ...days.map(d => d.messages || 0));
-    $('#chart').innerHTML = days.map(d => `<i style="height:${Math.max(4, (d.messages || 0) / max * 100)}%" title="${esc(date(d.date, { day: 'numeric', month: 'long' }))}: ${fmt(d.messages)}"></i>`).join('');
-    if (act.trackingSince) {
-      const left = 30 - Math.floor((Date.now() - Date.parse(act.trackingSince)) / 864e5);
-      $('#since').hidden = false; $('#since').textContent = 'считаем с ' + date(act.trackingSince, { day: 'numeric', month: 'long' });
-      $('#chartCap').textContent = left > 0 ? 'Сообщения по дням. Данные копятся, график заполнится примерно за ' + left + ' дн.' : 'Сообщения по дням, последние 30 дней';
-    }
+    drawChart();
   }
+  let metric = 'messages', cDays = [], cVals = [], cDefault = '';
+  const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+  const fv = v => metric === 'messages' ? fmt(Math.round(v)) : (v === 0 ? '0' : (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)).toLocaleString('ru-RU')) + ' ч';
+  const dlong = d => date(d, { day: 'numeric', month: 'long' });
+  function drawChart() {
+    if (!act) return;
+    const n = per === 'last30days' ? 30 : 7;
+    cDays = (act.daily || []).slice(-n);
+    cVals = cDays.map(d => metric === 'messages' ? (d.messages || 0) : (d.voiceMinutes || 0) / 60);
+    const max = Math.max(0, ...cVals), top = max || 1, total = cVals.reduce((a, b) => a + b, 0), avg = total / (cVals.length || 1), rec = cVals.indexOf(max);
+    $('#chartTitle').textContent = (metric === 'messages' ? 'Сообщения' : 'Часы в голосовых') + ' по дням, последние ' + n + ' дн.';
+    $('#plot').innerHTML = `<span class="gl" style="bottom:100%"><em>${fv(top)}</em></span><span class="gl" style="bottom:50%"><em>${fv(top / 2)}</em></span>`
+      + (max ? `<span class="avg" style="bottom:${avg / top * 100}%"><em>в среднем ${fv(avg)}</em></span>` : '')
+      + cDays.map((d, i) => `<button class="cb${i === cDays.length - 1 ? ' now' : ''}${max && i === rec ? ' rec' : ''}" data-i="${i}" style="height:${Math.max(cVals[i] / top * 100, 2)}%" aria-label="${esc(dlong(d.date))}: ${fv(cVals[i])}">${n === 7 ? `<span class="cv">${fv(cVals[i])}</span>` : ''}</button>`).join('');
+    $('#axis').innerHTML = cDays.map((d, i) => {
+      const dt = new Date(d.date + 'T12:00:00'), first = i === 0 || dt.getDate() === 1;
+      const txt = n === 7 ? WD[dt.getDay()] + ' ' + dt.getDate() : (i % 5 === 0 || i === cDays.length - 1 ? (first ? dt.getDate() + ' ' + dt.toLocaleDateString('ru-RU', { month: 'short' }).replace('.', '') : dt.getDate()) : '');
+      return `<span><u>${txt}</u></span>`;
+    }).join('');
+    cDefault = max ? `Всего: ${fv(total)}. Рекорд: ${dlong(cDays[rec].date)}, ${fv(max)}. Сегодня обведён рамкой.` : 'За этот период данных пока нет.';
+    $('#chartInfo').textContent = cDefault;
+  }
+  const hint = e => { const b = e.target.closest && e.target.closest('.cb'); $('#chartInfo').textContent = b ? dlong(cDays[+b.dataset.i].date) + ': ' + fv(cVals[+b.dataset.i]) + (metric === 'messages' ? ' сообщ.' : ' в голосовых') : cDefault; };
+  ['mouseover', 'focusin'].forEach(t => $('#plot').addEventListener(t, hint));
+  ['mouseleave', 'focusout'].forEach(t => $('#plot').addEventListener(t, () => { $('#chartInfo').textContent = cDefault; }));
+  $$('.segm button').forEach(b => b.addEventListener('click', () => { metric = b.dataset.m; $$('.segm button').forEach(x => x.classList.toggle('on', x === b)); drawChart(); }));
   async function activity() { const d = await api('/api/activity'); if (d) { act = d; drawPulse(); } }
-  $$('.seg button').forEach(b => b.addEventListener('click', () => { per = b.dataset.p; $$('.seg button').forEach(x => x.classList.toggle('on', x === b)); drawPulse(); }));
+  $$('.segp button').forEach(b => b.addEventListener('click', () => { per = b.dataset.p; $$('.segp button').forEach(x => x.classList.toggle('on', x === b)); drawPulse(); }));
 
   /* ---------- сейчас играет ---------- */
   let np = null;

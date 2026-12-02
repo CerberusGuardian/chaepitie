@@ -36,7 +36,7 @@
 <main class="w">
 <section class="sec" id="events"><div class="t"><h2>Редкие ивенты</h2></div><div class="g3" id="evList"></div><span class="hand note">больше ивентов нет, зато эти настоящие</span></section>
 <section class="sec" id="pulse">
-<div class="t"><h2>Пульс сервера</h2><span class="bot" id="since" hidden></span></div>
+<div class="t"><h2>Актив сервера</h2></div>
 <div class="stats">
 <div class="stt a"><b id="pMembers">–</b>участников</div>
 <div class="stt b" id="tileOnline"><b id="pOnline">–</b>в сети сейчас</div>
@@ -44,9 +44,11 @@
 <div class="stt d"><b id="pMsgs">–</b>сообщений сегодня</div>
 </div>
 <div class="g2e">
-<div class="card p"><div class="seg"><button class="on" data-p="today">Сегодня</button><button data-p="last7days">7 дней</button><button data-p="last30days">30 дней</button></div>
+<div class="card p"><div class="seg segp"><button class="on" data-p="today">Сегодня</button><button data-p="last7days">7 дней</button><button data-p="last30days">30 дней</button></div>
 <div class="mini"><div><b id="mJoins">–</b>зашли</div><div><b id="mLeaves">–</b>вышли</div><div><b id="mMsgs">–</b>сообщений</div><div><b id="mVoice">–</b>в голосовых</div></div>
-<div class="chart" id="chart"></div><p class="mut" id="chartCap">Сообщения по дням, последние 30 дней</p></div>
+<div class="chead"><b id="chartTitle">Сообщения по дням</b><div class="seg segm"><button class="on" data-m="messages">Сообщения</button><button data-m="voiceMinutes">Часы в голосовых</button></div></div>
+<div class="cw"><div class="plot" id="plot"></div><div class="axis" id="axis"></div></div>
+<p class="mut" id="chartInfo"></p></div>
 <div class="card p"><h3>Где сидят сейчас</h3><div id="voice"></div><p class="mut" style="margin-top:14px">Только счётчики, без имён</p></div>
 </div>
 </section>
