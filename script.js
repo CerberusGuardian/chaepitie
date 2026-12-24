@@ -76,15 +76,42 @@
     const d = await api('/api/server');
     if (!d) return;
     if (d.server && d.server.icon) { $$('.js-icon').forEach(i => { i.src = d.server.icon; }); $('#fav').href = d.server.icon; }
-    const team = d.team || [];
+    lastTeam = d.team || [];
+    renderTeam();
+  }
+
+  /* ---------- пасхалка: у GAZIROVKA кнопка «Не писать» убегает от курсора ---------- */
+  let lastTeam = [], gzDone = false, gzFly = null, gzTimer;
+  const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(gzTimer); gzTimer = setTimeout(() => el.classList.remove('on'), 3800); };
+  const isGaz = m => (S.gazirovkaId && String(m.id) === String(S.gazirovkaId)) || /gazirovka|газировка/i.test(`${m.name || ''} ${m.username || ''}`);
+  function renderTeam() {
+    if (gzFly) { gzFly.remove(); gzFly = null; }
+    const team = lastTeam;
     $('#team').hidden = !team.length;
     $('#teamList').innerHTML = team.map(m => {
       const name = clean(m.name) || m.username || '';
       const col = lift(m.color);
       const link = m.id ? `https://discord.com/users/${encodeURIComponent(m.id)}` : null; // профиль в Discord, откуда можно написать
       const body = `<img src="${esc(m.avatar)}" alt="" loading="lazy"><div><b${col ? ` style="color:${col}"` : ''}>${esc(name)}</b><span class="rl" style="background:${esc(m.color || '#8DB8E8')};color:${textOn(m.color || '#8DB8E8')}">${esc(m.roleLabel || '')}</span></div>`;
+      if (isGaz(m) && !gzDone) return `<div class="ld gz">${body}<span class="gz-slot"><button type="button" class="gz-btn" id="gzBtn">Не писать</button></span></div>`;
       return link ? `<a class="ld" href="${link}" target="_blank" rel="noopener" title="Открыть профиль ${esc(name)} в Discord">${body}<span class="dm">Написать</span></a>` : `<div class="ld">${body}</div>`;
     }).join('');
+    initGaz();
+  }
+  function initGaz() {
+    const b = $('#gzBtn'); if (!b) return;
+    const slot = b.parentNode; slot.style.minWidth = b.offsetWidth + 'px'; slot.style.minHeight = b.offsetHeight + 'px';
+    let jumps = 0;
+    const finish = msg => { gzDone = true; toast(msg); renderTeam(); };
+    b.addEventListener('pointerenter', e => {
+      if (e.pointerType !== 'mouse') return; // на телефоне убегать некуда, там работает нажатие
+      if (++jumps > 14) { finish('Устала бегать. Ладно, пиши.'); return; }
+      if (b.parentNode !== document.body) { gzFly = b; document.body.appendChild(b); } // переносим в body, иначе fixed считается от карточки
+      b.classList.add('fly');
+      b.style.left = Math.round(8 + Math.random() * (innerWidth - b.offsetWidth - 16)) + 'px';
+      b.style.top = Math.round(8 + Math.random() * (innerHeight - b.offsetHeight - 16)) + 'px';
+    });
+    b.addEventListener('click', () => finish('КАК?! Ладно, ты победил.'));
   }
 
   /* ---------- актив сервера ---------- */
