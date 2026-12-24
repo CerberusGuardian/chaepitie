@@ -27,6 +27,7 @@
   const lift = c => { // тёмные цвета ролей осветляем, чтобы ник читался на тёмном фоне
     const h = (c || '').replace('#', ''); if (h.length !== 6) return '';
     let [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+    if (Math.max(r, g, b) - Math.min(r, g, b) < 40) return '';
     if (0.299 * r + 0.587 * g + 0.114 * b < 130) { r += (255 - r) * 0.5; g += (255 - g) * 0.5; b += (255 - b) * 0.5; }
     return `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
   };
@@ -57,12 +58,14 @@
   }
 
   /* ---------- вход через Discord ---------- */
+  let isMember = false;
   async function auth() {
     const box = $('#auth');
     const me = await api('/api/auth/me');
     if (me && me.loggedIn && me.user) {
-      const u = me.user;
+      const u = me.user; isMember = !!u.member;
       box.innerHTML = `<span class="who">${u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : ''}<span>${esc(clean(u.name || u.username))}</span></span><a class="btn ghost" href="/api/auth/logout">Выйти</a>`;
+      drawVoice();
     } else {
       box.innerHTML = '<a class="btn ghost" href="/api/auth/login"><i class="dsc"></i>Войти через Discord</a>';
     }
@@ -78,7 +81,9 @@
     $('#teamList').innerHTML = team.map(m => {
       const name = clean(m.name) || m.username || '';
       const col = lift(m.color);
-      return `<div class="ld"><img src="${esc(m.avatar)}" alt="" loading="lazy"><div><b${col ? ` style="color:${col}"` : ''}>${esc(name)}</b><span class="rl" style="background:${esc(m.color || '#8DB8E8')};color:${textOn(m.color || '#8DB8E8')}">${esc(m.roleLabel || '')}</span></div></div>`;
+      const link = m.id ? `https://discord.com/users/${encodeURIComponent(m.id)}` : null; // профиль в Discord, откуда можно написать
+      const body = `<img src="${esc(m.avatar)}" alt="" loading="lazy"><div><b${col ? ` style="color:${col}"` : ''}>${esc(name)}</b><span class="rl" style="background:${esc(m.color || '#8DB8E8')};color:${textOn(m.color || '#8DB8E8')}">${esc(m.roleLabel || '')}</span></div>`;
+      return link ? `<a class="ld" href="${link}" target="_blank" rel="noopener" title="Открыть профиль ${esc(name)} в Discord">${body}<span class="dm">Написать</span></a>` : `<div class="ld">${body}</div>`;
     }).join('');
   }
 
@@ -105,6 +110,12 @@
     cDefault = max ? `Всего: ${fv(total)}. Рекорд: ${dlong(cDays[rec].date)}, ${fv(max)}. Сегодня обведён рамкой.` : 'За этот период данных пока нет.';
     $('#chartInfo').textContent = cDefault;
   }
+  function drawVoice() {
+    if (!act) return;
+    const ch = (act.now && act.now.voice && act.now.voice.channels) || [];
+    const url = c => isMember && c.id ? `https://discord.com/channels/${S.guildId}/${encodeURIComponent(c.id)}` : S.invite; // участнику открываем сам канал, остальным приглашение
+    $('#voice').innerHTML = ch.length ? ch.map(c => `<a class="vr" href="${esc(url(c))}" target="_blank" rel="noopener" title="Присоединиться к каналу">${esc(c.name)}<em class="jn">Присоединиться</em><small>${fmt(c.count)}</small></a>`).join('') : '<p class="mut" style="margin-bottom:8px">Сейчас в голосовых тихо</p>';
+  }
   function drawPulse() {
     if (!act) return;
     const n = act.now || {}, p = act[per] || {};
@@ -113,14 +124,12 @@
     $('#tileOnline').hidden = !hasOnline; $('#chipOnline').hidden = !hasOnline;
     if (hasOnline) { num($('#pOnline'), n.online); num($('#vOnline'), n.online); }
     $('#chipMembers').hidden = n.members == null; num($('#vMembers'), n.members);
-    num($('#mJoins') || document.createElement('i'), 0);
-    const ch = (n.voice && n.voice.channels) || [];
-    $('#voice').innerHTML = ch.length ? ch.map(c => `<div class="vr">${esc(c.name)}<small>${fmt(c.count)}</small></div>`).join('') : '<p class="mut" style="margin-bottom:8px">Сейчас в голосовых тихо</p>';
-    drawChart();
+    $('#miniCap').textContent = per === 'today' ? 'За сегодня' : per === 'last7days' ? 'За 7 дней' : 'За 30 дней';
+    num($('#mJoins'), p.joins); num($('#mLeaves'), p.leaves); num($('#mMsgs'), p.messages);
     const mins = p.voiceMinutes || 0;
-    $('#chartInfo').dataset.period = per; // период влияет на график, а итоги периода показаны в подписи графика
-    $('#chartInfo').textContent = cDefault + (per === 'today' ? '' : '');
-    void mins;
+    $('#mVoice').textContent = mins >= 120 ? Math.round(mins / 60) + ' ч' : mins ? mins + ' мин' : (p.voiceJoins ? p.voiceJoins + ' вх.' : '0');
+    drawVoice();
+    drawChart();
   }
   async function activity() { const d = await api('/api/activity'); if (d) { act = d; drawPulse(); } }
   $$('.segp button').forEach(b => b.addEventListener('click', () => { per = b.dataset.p; $$('.segp button').forEach(x => x.classList.toggle('on', x === b)); drawPulse(); }));
@@ -134,7 +143,7 @@
   function drawMusic() {
     const t = np && np.t;
     $('#npEq').hidden = !t; $('#npTimes').hidden = !t;
-    $('#npCover').style.backgroundImage = t && t.cover ? `url("${String(t.cover).replace(/"/g, '%22')}")` : '';
+    if (t && t.cover) $('#npCover').style.setProperty('--cv', `url("${String(t.cover).replace(/"/g, '%22')}")`); else $('#npCover').style.removeProperty('--cv');
     $('#npTitle').textContent = t ? t.title : 'Тишина в чайной';
     if (t && t.trackUrl) $('#npTitle').href = t.trackUrl; else $('#npTitle').removeAttribute('href');
     $('#npArtists').textContent = t ? (t.artists || []).join(', ') : 'Включите музыку в голосовом канале';
